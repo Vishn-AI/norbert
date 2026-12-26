@@ -166,3 +166,67 @@ test("Cloudflare Worker exposes the native Vishn dialogue route", async () => {
   assert.equal(body.reply.mode, "model_free_native_dialogue");
   assert.equal(body.reply.intent, "workspace_status");
 });
+
+
+test("Worker rejects cross-origin mutations before accessing a workspace", async () => {
+  let namespaceCalls = 0;
+  const runtimeEnv = {
+    STATE: {
+      idFromName() { namespaceCalls += 1; throw new Error("cross-origin request must be rejected before storage access"); },
+      get() { namespaceCalls += 1; throw new Error("cross-origin request must be rejected before storage access"); }
+    }
+  };
+  const response = await worker.fetch(new Request("https://sesha.test/api/operations/receivables/assess", {
+    method: "POST",
+    headers: {
+      origin: "https://attacker.example",
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ invoices: [], payments: [] })
+  }), runtimeEnv);
+  assert.equal(response.status, 403);
+  assert.equal(namespaceCalls, 0);
+  assert.equal((await response.json()).error, "Cross-origin requests are not permitted.");
+});
+
+test("Worker rejects cross-site fetch metadata and applies baseline API security headers", async () => {
+  let namespaceCalls = 0;
+  const runtimeEnv = {
+    STATE: {
+      idFromName() { namespaceCalls += 1; throw new Error("cross-site request must be rejected"); },
+      get() { namespaceCalls += 1; throw new Error("cross-site request must be rejected"); }
+    }
+  };
+  const response = await worker.fetch(new Request("https://sesha.test/api/responsibilities", {
+    method: "POST",
+    headers: {
+      "sec-fetch-site": "cross-site",
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({})
+  }), runtimeEnv);
+  assert.equal(response.status, 403);
+  assert.equal(namespaceCalls, 0);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+});
+
+test("Worker permits same-origin browser mutations", async () => {
+  const sessions = new Map();
+  const namespace = {
+    idFromName(name) { return name; },
+    get(id) {
+      if (!sessions.has(id)) sessions.set(id, new SeshaState(context(), env));
+      const state = sessions.get(id);
+      return { fetch: request => state.fetch(request) };
+    }
+  };
+  const response = await worker.fetch(new Request("https://sesha.test/api/order-exceptions/reviews", {
+    method: "GET",
+    headers: { origin: "https://sesha.test" }
+  }), { ...env, STATE: namespace });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+});
