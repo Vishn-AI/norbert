@@ -6,7 +6,7 @@
 export const MAX_ORDER_CSV_BYTES = 512 * 1024;
 const MAX_ROWS = 5000;
 const ALIASES = {
-  order_id: ["order_id","order_number","order_no","order","reference","reference_number","sales_order","sales_order_id","external_order_id"],
+  order_id: ["order_id","order_number","order_no","order","order_ref","order_reference","sales_order","sales_order_id","external_order_id"],
   status: ["status","order_status","payment_status"],
   fulfillment_status: ["fulfillment_status","fulfilment_status","shipping_status","delivery_status","fulfillment","fulfilment"],
   created_at: ["created_at","order_date","created","purchase_date","placed_at","date_created"],
