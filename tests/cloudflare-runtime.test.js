@@ -226,7 +226,7 @@ test("Worker permits same-origin browser mutations", async () => {
   const response = await worker.fetch(new Request("https://sesha.test/api/order-exceptions/review", {
     method: "POST",
     headers: { origin: "https://sesha.test", "content-type": "application/json" },
-    body: JSON.stringify({ orders: [] })
+    body: JSON.stringify({ orders: [{ order_id: "ORDER-1", status: "paid", fulfillment_status: "unfulfilled" }] })
   }), { ...env, STATE: namespace });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
