@@ -158,12 +158,42 @@ export class SeshaState {
   }
 }
 
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("x-frame-options", "DENY");
+  headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("cross-origin-resource-policy", "same-origin");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+function isSameOriginRequest(request) {
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== new URL(request.url).origin) return false;
+    } catch {
+      return false;
+    }
+  }
+  return request.headers.get("sec-fetch-site") !== "cross-site";
+}
+
 export default {
   async fetch(request,env){
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/api/health") {
-      return json({ok:true,service:"sesha",persistence:"durable-object-sqlite",mode:"event_driven_vishn_intelligence",modelFree:true,intelligenceEngine:"vishn-independent-intelligence",backgroundExecution:"event_driven",emailDeliveryConfigured:Boolean(env.SESHA_EMAIL_API_KEY&&env.SESHA_EMAIL_FROM)});
+      return withSecurityHeaders(json({ok:true,service:"sesha",persistence:"durable-object-sqlite",mode:"event_driven_vishn_intelligence",modelFree:true,intelligenceEngine:"vishn-independent-intelligence",backgroundExecution:"event_driven",emailDeliveryConfigured:Boolean(env.SESHA_EMAIL_API_KEY&&env.SESHA_EMAIL_FROM)}));
     }
+
+    // The browser workbench is same-origin. Reject cross-origin writes before they
+    // reach a session Durable Object; requests without Origin remain available to
+    // non-browser clients, which must still possess the session cookie to resume state.
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase()) && !isSameOriginRequest(request)) {
+      return withSecurityHeaders(json({ error: "Cross-origin requests are not permitted." }, 403));
+    }
+
     const cookies=request.headers.get("cookie")||"";
     const match=cookies.match(/(?:^|; )sesha_session=([a-f0-9-]{36})/i);
     const session=match?.[1]||randomUUID();
@@ -178,9 +208,8 @@ export default {
         response=json({error:"Sesha's persistent workspace is temporarily unavailable. No work was executed or marked complete."},503);
       }
     }
-    if(match)return response;
     const headers=new Headers(response.headers);
-    headers.append("set-cookie","sesha_session="+session+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000");
-    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+    if(!match) headers.append("set-cookie","sesha_session="+session+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000");
+    return withSecurityHeaders(new Response(response.body,{status:response.status,statusText:response.statusText,headers}));
   }
 };
