@@ -44,6 +44,13 @@
     .saved-case p{font-size:12px;color:#646860;line-height:1.5;margin:4px 0}
     .saved-case-meta{font:10px ui-monospace,monospace;color:#767a72;text-transform:uppercase}
     .saved-case-id{font:10px ui-monospace,monospace;color:#8a8d86;overflow-wrap:anywhere}
+    .saved-case-actions{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px}
+    .saved-case-actions label{display:grid;gap:5px;font-size:11px;color:#73766f}
+    .saved-case-actions select,.saved-case-actions input{min-height:36px;border:1px solid #d9dbd3;border-radius:7px;padding:7px 9px;background:#fff;color:#242720;font-size:12px}
+    .saved-case-actions input{min-width:min(280px,100%)}
+    .saved-case-actions .order-button{padding:9px 12px;font-size:12px}
+    .case-action-boundary{font-size:11px;color:#777a73;margin-top:8px}
+    #case-action-error{font-size:12px;color:#9d392f}
     @media(max-width:720px){.saved-case{grid-template-columns:1fr;gap:5px}}
     @media(max-width:720px){.order-page{padding:28px 18px 60px}.order-grid{grid-template-columns:1fr}.order-case{grid-template-columns:1fr;gap:6px}}
   </style>
@@ -89,6 +96,7 @@
           <button class="order-button" id="refresh-cases" type="button">Refresh cases</button>
         </div>
         <div id="saved-cases" aria-live="polite"><p>Loading saved cases…</p></div>
+        <p id="case-action-error" role="alert"></p>
       </section>
       <div class="order-boundary"><strong>Evidence boundary.</strong> This review analyses only the records you provide. It does not connect to Shopify or another commerce system, prove that the export is complete, contact customers or carriers, change orders, or execute remediation. Confirm every case in the merchant's authoritative system before acting. Use synthetic or appropriately anonymised data in this public evaluation deployment.</div>
     </section>
