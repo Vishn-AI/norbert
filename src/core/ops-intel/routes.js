@@ -189,7 +189,7 @@ export async function handleOpsIntelRequest(request, deps = {}) {
       return jsonResponse({ ok: true, cases: await deps.store.listOrderExceptionCases(limit) });
     }
 
-    const caseMatch = clean.match(/^\\/api\\/order-exceptions\\/cases\\/([a-f0-9-]{36})$/i);
+    const caseMatch = clean.match(/^\/api\/order-exceptions\/cases\/([a-f0-9-]{36})$/i);
     if ((method === "GET" || method === "PATCH") && caseMatch) {
       if (!deps.store) throw new OpsIntelError("PERSISTENCE_UNAVAILABLE", "A persistent store is required to access saved cases.", 503);
       const caseId = caseMatch[1];
