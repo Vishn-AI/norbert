@@ -65,13 +65,13 @@
     <section class="order-page">
       <div class="order-kicker">OPERATIONAL REVIEW / MERCHANT FULFILMENT</div>
       <h1>Find the orders<br><em>that need attention.</em></h1>
-      <p class="order-intro">Review an authorised order export for overdue fulfilment, missing ship commitments, stalled tracking, missed delivery estimates and duplicate records. Each finding is tied to the fields that support it.</p>
+      <p class="order-intro">Review an authorised order export from any system for overdue fulfilment, missing ship commitments, stalled tracking, missed delivery estimates and duplicate records. Import CSV or JSON. No Shopify account or platform connector is required.</p>
       <div class="order-grid">
         <section class="order-card">
           <h2>Order records</h2>
-          <p>Paste a JSON array of orders or upload a JSON file containing an <code>orders</code> array.</p>
-          <textarea id="orders-json" spellcheck="false" aria-label="Order records JSON" placeholder='{"orders":[{"order_id":"ORD-1001","status":"paid","fulfillment_status":"unfulfilled","created_at":"2026-12-20T10:00:00Z","promised_ship_at":"2026-12-22T10:00:00Z"}]}'></textarea>
-          <div class="order-controls"><label>Upload JSON<input id="orders-file" type="file" accept=".json,application/json"></label></div>
+          <p>Paste CSV rows or a JSON array of orders. Upload a CSV or JSON export from your existing system.</p>
+          <textarea id="orders-json" spellcheck="false" aria-label="Order records as CSV or JSON" placeholder='{"orders":[{"order_id":"ORD-1001","status":"paid","fulfillment_status":"unfulfilled","created_at":"2026-12-20T10:00:00Z","promised_ship_at":"2026-12-22T10:00:00Z"}]}'></textarea>
+          <div class="order-controls"><label>Upload CSV or JSON<input id="orders-file" type="file" accept=".csv,text/csv,.json,application/json"></label></div>
         </section>
         <section class="order-card">
           <h2>Review settings</h2>
@@ -79,7 +79,7 @@
           <div class="order-controls"><label>Review as of<input id="as-of" type="datetime-local"></label><label>Stalled tracking threshold (hours)<input id="stale-hours" type="number" min="1" max="720" value="48"></label></div>
           <div class="order-controls"><button class="order-button" id="run-review" type="button">Review orders →</button></div>
           <p id="order-error" class="order-error" role="alert"></p>
-          <p><small>Accepted fields: order_id, status, fulfillment_status, created_at, promised_ship_at, shipped_at, last_tracking_event_at, expected_delivery_at, delivered_at, source_reference.</small></p>
+          <p><small>CSV headings are mapped from common aliases such as Order Number, Fulfilment Status, Ship By, Tracking Updated and Estimated Delivery. You can also use the exact JSON field names shown in the example.</small></p>
         </section>
       </div>
       <section class="order-results" id="order-results" aria-live="polite"></section>

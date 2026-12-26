@@ -1,7 +1,7 @@
 # Merchant order exception review
 
 **Status:** Implemented, read-only review of merchant-supplied order exports.  
-**Not yet implemented:** Live Shopify or other commerce-system integration, persistent case management, external remediation, or independent source verification.
+**Not yet implemented:** Authenticated organisation isolation, trusted external source verification, optional live connectors, and approval-controlled external remediation.
 
 ## Purpose
 
@@ -53,9 +53,9 @@ No external action is available. The workflow does not send messages, issue refu
 ## API
 
 - `GET /api/order-exceptions/capabilities`
-- `POST /api/order-exceptions/review`
+- `POST /api/order-exceptions/review` accepts either `{ "orders": [...] }` or `{ "csv": "...", "sourceLabel": "..." }`.
 
-The browser workbench is `/order-exceptions.html`. The endpoint is currently stateless: it returns a review but does not create a durable responsibility record. Durable cases, authenticated tenant isolation, a trusted commerce connector, scoped authorisation, approval records and independent post-action verification are separate release gates.
+The browser workbench is `/order-exceptions.html`. The Cloudflare Worker stores review and case records in a browser-session-scoped Durable Object. The session cookie is an anonymous workspace identifier, not proof of user identity or organisation membership. Authenticated tenant identity, scoped authorisation, optional live connectors, approval records and independent post-action verification remain separate production release gates.
 
 ## Verification
 

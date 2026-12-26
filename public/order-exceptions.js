@@ -13,19 +13,25 @@ $("#as-of").value = [
   String(now.getMinutes()).padStart(2, "0")
 ].join(":");
 
+let selectedSourceLabel = "pasted-export";
 $("#orders-file").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 2_000_000) throw new Error("Order file must be smaller than 2 MB.");
-    const text = await file.text();
-    const parsed = JSON.parse(text);
-    const orders = Array.isArray(parsed) ? parsed : parsed.orders;
-    if (!Array.isArray(orders)) throw new Error("JSON must contain an orders array.");
-    $("#orders-json").value = JSON.stringify({ orders }, null, 2);
+    if (file.size > 600_000) throw new Error("Order export must be smaller than 600 KB.");
+    const content = await file.text();
+    selectedSourceLabel = file.name;
+    if (file.name.toLowerCase().endsWith(".csv")) {
+      $("#orders-json").value = content;
+    } else {
+      const parsed = JSON.parse(content);
+      const orders = Array.isArray(parsed) ? parsed : parsed.orders;
+      if (!Array.isArray(orders)) throw new Error("JSON must contain an orders array.");
+      $("#orders-json").value = JSON.stringify({ orders }, null, 2);
+    }
     $("#order-error").textContent = "";
   } catch (error) {
-    $("#order-error").textContent = error.message || "Could not read this JSON file.";
+    $("#order-error").textContent = error.message || "Could not read this order export.";
   }
 });
 
@@ -35,21 +41,28 @@ $("#run-review").addEventListener("click", async () => {
   errorNode.textContent = "";
   let parsed;
   try {
-    parsed = JSON.parse($("#orders-json").value);
-    if (Array.isArray(parsed)) parsed = { orders: parsed };
-    if (!parsed || !Array.isArray(parsed.orders)) throw new Error("Provide a JSON array or an object with an orders array.");
+    const raw = $("#orders-json").value.trim();
+    if (!raw) throw new Error("Paste or upload an order export first.");
     const asOf = $("#as-of").value ? new Date($("#as-of").value).toISOString() : new Date().toISOString();
     const staleTrackingHours = Number($("#stale-hours").value);
+    const input = (raw.startsWith("{") || raw.startsWith("["))
+      ? (() => {
+          parsed = JSON.parse(raw);
+          const orders = Array.isArray(parsed) ? parsed : parsed?.orders;
+          if (!Array.isArray(orders)) throw new Error("JSON must be an array or contain an orders array.");
+          return { orders, asOf, staleTrackingHours };
+        })()
+      : { csv: raw, sourceLabel: selectedSourceLabel, asOf, staleTrackingHours };
     button.disabled = true;
     button.textContent = "Reviewing…";
     const response = await fetch("/api/order-exceptions/review", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ orders: parsed.orders, asOf, staleTrackingHours })
+      body: JSON.stringify(input)
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.message || "Order review failed.");
-    render(payload.result, payload.saved_cases || 0);
+    render(payload.result, payload.saved_cases || 0, payload.ingestion);
     await loadSavedCases();
   } catch (error) {
     errorNode.textContent = error.message || "Order review failed.";
@@ -87,7 +100,7 @@ async function loadSavedCases() {
   }
 }
 
-function render(result, savedCases = 0) {
+function render(result, savedCases = 0, ingestion = null) {
   const root = $("#order-results");
   const summary = result.summary;
   root.innerHTML = `
@@ -108,6 +121,6 @@ function render(result, savedCases = 0) {
           <div class="order-evidence">${item.evidence.map((e) => escapeHtml(e.field) + " = " + escapeHtml(JSON.stringify(e.value))).join(" · ")}</div>
         </div>
       </article>`).join("") : "<p>No exceptions were identified in the supplied snapshot. This does not establish that the source system is complete or error-free.</p>"}
-    <div class="order-boundary">Input consistency checked. ${savedCases} follow-up case(s) saved to this session. External source verification: not configured. External actions executed: 0.</div>
+    <div class="order-boundary">Input consistency checked. ${ingestion?.rows_received ?? summary.orders_reviewed} rows received via ${escapeHtml(ingestion?.format || "JSON")}. ${savedCases} follow-up case(s) saved to this session. External source verification: not configured. External actions executed: 0.</div>
   `;
 }

@@ -27,6 +27,7 @@ function evidence(order, field, observedAt) {
   return {
     source_type: "merchant_supplied_order_export",
     source_record_id: order.order_id,
+    source_reference: order.source_reference || null,
     field,
     value: order[field] ?? null,
     observed_at: observedAt
@@ -139,6 +140,7 @@ export function reviewOrderExceptions(input = {}) {
       evidence: duplicates.map((item) => ({
         source_type: "merchant_supplied_order_export",
         source_record_id: orderId,
+        source_reference: item.source_reference || null,
         field: "order_id",
         value: item.order_id,
         observed_at: asOf
