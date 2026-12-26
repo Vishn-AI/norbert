@@ -36,7 +36,7 @@ test("order exception endpoint rejects malformed records with a typed error", as
 
 test("order exception review accepts a platform-neutral CSV export", async () => {
   const response = await handleOpsIntelRequest(post("/api/order-exceptions/review", {
-    csv: "Order Number,Order Status,Fulfilment Status,Ship By\\nA-100,paid,unfulfilled,2026-12-20",
+    csv: "Order Number,Order Status,Fulfilment Status,Ship By\nA-100,paid,unfulfilled,2026-12-20",
     sourceLabel: "warehouse-export.csv",
     asOf: "2026-12-26T10:00:00.000Z"
   }));
@@ -50,7 +50,7 @@ test("order exception review accepts a platform-neutral CSV export", async () =>
 
 test("order exception review rejects malformed CSV with a typed error", async () => {
   const response = await handleOpsIntelRequest(post("/api/order-exceptions/review", {
-    csv: "status,fulfillment_status\\npaid,unfulfilled"
+    csv: "status,fulfillment_status\npaid,unfulfilled"
   }));
   assert.equal(response.status, 400);
   const data = await response.json();
