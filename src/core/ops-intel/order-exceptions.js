@@ -27,6 +27,7 @@ function evidence(order, field, observedAt) {
   return {
     source_type: "merchant_supplied_order_export",
     source_record_id: order.order_id,
+    source_reference: order.source_reference || null,
     field,
     value: order[field] ?? null,
     observed_at: observedAt
