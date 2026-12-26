@@ -84,8 +84,8 @@ export async function handleOpsIntelRequest(request, deps = {}) {
     return new Response(null, {
       status: 204,
       headers: {
-        allow: "GET, POST, OPTIONS",
-        "access-control-allow-methods": "GET, POST, OPTIONS",
+        allow: "GET, POST, PATCH, OPTIONS",
+        "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
         "access-control-allow-headers": "content-type",
         "cache-control": "no-store"
       }
@@ -187,6 +187,59 @@ export async function handleOpsIntelRequest(request, deps = {}) {
       if (!deps.store) throw new OpsIntelError("PERSISTENCE_UNAVAILABLE", "A persistent store is required to list saved cases.", 503);
       const limit = Number(new URL(request.url).searchParams.get("limit") || 100);
       return jsonResponse({ ok: true, cases: await deps.store.listOrderExceptionCases(limit) });
+    }
+
+    const caseMatch = clean.match(/^\\/api\\/order-exceptions\\/cases\\/([a-f0-9-]{36})$/i);
+    if ((method === "GET" || method === "PATCH") && caseMatch) {
+      if (!deps.store) throw new OpsIntelError("PERSISTENCE_UNAVAILABLE", "A persistent store is required to access saved cases.", 503);
+      const caseId = caseMatch[1];
+      const current = await deps.store.getOrderExceptionCase(caseId);
+      if (!current) throw new OpsIntelError("CASE_NOT_FOUND", "Saved case was not found in this workspace.", 404);
+      if (method === "GET") return jsonResponse({ ok: true, case: current });
+
+      const body = await readJsonBody(request);
+      const status = String(body.status || "").trim().toLowerCase();
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : "";
+      const expectedVersion = body.expected_version;
+      if (!["open", "investigating", "resolved", "dismissed"].includes(status)) {
+        throw new OpsIntelError("INVALID_CASE_STATUS", "Status must be open, investigating, resolved or dismissed.", 400);
+      }
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
+        throw new OpsIntelError("INVALID_CASE_VERSION", "A positive expected_version is required.", 400);
+      }
+      if (note.length < 5) throw new OpsIntelError("CASE_NOTE_REQUIRED", "Add a note of at least five characters to record the case decision.", 400);
+
+      const at = new Date().toISOString();
+      const nextVersion = current.version + 1;
+      const event = {
+        id: `case-${caseId}-${nextVersion}`,
+        type: status === current.status ? "case_note_added" : "case_status_changed",
+        at,
+        details: {
+          from: current.status,
+          to: status,
+          note,
+          recorded_by: "workspace_operator",
+          resolution_basis: status === "resolved" ? "operator_asserted_not_independently_verified" : null
+        }
+      };
+      const updated = {
+        ...current,
+        status,
+        operator_note: note,
+        resolution_note: status === "resolved" ? note : null,
+        updated_at: at,
+        events: [...(Array.isArray(current.events) ? current.events : []), event].slice(-100),
+        version: nextVersion
+      };
+      const saved = await deps.store.updateOrderExceptionCase(caseId, expectedVersion, updated);
+      if (saved?.notFound) throw new OpsIntelError("CASE_NOT_FOUND", "Saved case was not found in this workspace.", 404);
+      if (saved?.conflict) throw new OpsIntelError("CASE_VERSION_CONFLICT", "This case changed in another request. Refresh it and retry.", 409, { current_version: saved.currentVersion });
+      return jsonResponse({
+        ok: true,
+        case: saved.case,
+        status_semantics: "Status is recorded as an operator assertion. Resolved does not mean the source system or remediation was independently verified."
+      });
     }
 
     if (method === "GET" && clean === "/api/order-exceptions/reviews") {
