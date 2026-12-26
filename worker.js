@@ -7,6 +7,7 @@ import { assessReceivables } from "./core/operations.js";
 import { optimiseReceivablesQueue } from "./core/receivables-optimiser.js";
 import { reviewResponsibilities, reviewReceivablesWithVishn, respondInWorkspace } from "./core/intelligence.js";
 import { handleOpsIntelRequest } from "./src/core/ops-intel/routes.js";
+import { shouldScheduleFollowup } from "./src/core/follow-up-policy.js";
 
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const isTerminal=status=>["completed","failed","cancelled"].includes(status);
@@ -65,21 +66,6 @@ class DurableStore {
       return {case:updatedCase};
     });
   }
-}
-
-export function shouldScheduleFollowup(responsibilities) {
-  if (!Array.isArray(responsibilities)) return false;
-  return responsibilities.some(item => {
-    if (!item || ["completed", "failed", "cancelled", "awaiting_approval"].includes(item.status)) return false;
-    if (item.status === "active" && item.currentState?.stage === "intake") return true;
-    const operations = Array.isArray(item.operations) ? item.operations : [];
-    const failures = operations.filter(operation => operation.state === "failed").length;
-    const lastOperation = operations.at(-1);
-    return item.status === "blocked" &&
-      item.currentState?.stage === "blocked" &&
-      lastOperation?.state === "failed" &&
-      failures < 3;
-  });
 }
 
 export class SeshaState {
