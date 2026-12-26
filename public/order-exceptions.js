@@ -45,7 +45,7 @@ $("#run-review").addEventListener("click", async () => {
     if (!raw) throw new Error("Paste or upload an order export first.");
     const asOf = $("#as-of").value ? new Date($("#as-of").value).toISOString() : new Date().toISOString();
     const staleTrackingHours = Number($("#stale-hours").value);
-    const input = /^[{[]/.test(raw)
+    const input = (raw.startsWith("{") || raw.startsWith("["))
       ? (() => {
           parsed = JSON.parse(raw);
           const orders = Array.isArray(parsed) ? parsed : parsed?.orders;
