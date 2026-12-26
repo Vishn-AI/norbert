@@ -6,6 +6,7 @@
 import { analyzeFinance } from "./finance-engine.js";
 import { evaluateFreightDispute } from "./freight-disputes.js";
 import { reviewOrderExceptions } from "./order-exceptions.js";
+import { parseOrderCsv } from "./order-csv.js";
 import { createOrderExceptionCaseRecords } from "./order-exception-ledger.js";
 import { normalizeRecords } from "./csv-ingest.js";
 import { WORKER_CONTRACTS } from "./workers.js";
@@ -132,6 +133,8 @@ export async function handleOpsIntelRequest(request, deps = {}) {
         ok: true,
         workflow: "merchant_order_exception_review",
         input: ["order_id", "status", "fulfillment_status", "created_at", "promised_ship_at", "shipped_at", "last_tracking_event_at", "expected_delivery_at", "delivered_at"],
+        accepted_formats: ["JSON array/object", "CSV export from any system with mappable order columns"],
+        platform_dependency: null,
         exception_types: ["overdue_fulfillment", "missing_ship_promise", "stalled_tracking", "delivery_past_estimate", "duplicate_order_record"],
         limits: { max_orders: 5000, default_stale_tracking_hours: 48, max_stale_tracking_hours: 720 },
         persistence: deps.store ? "session_persistent_store" : "not_enabled_without_a_store_adapter",
@@ -143,8 +146,19 @@ export async function handleOpsIntelRequest(request, deps = {}) {
 
     if (method === "POST" && clean === "/api/order-exceptions/review") {
       const body = await readJsonBody(request);
+      let orders = body.orders;
+      let ingestion = { format: "json", rows_received: Array.isArray(orders) ? orders.length : 0, source_label: "submitted-json" };
+      if (body.csv !== undefined) {
+        try {
+          const parsed = parseOrderCsv(body.csv, { sourceLabel: body.sourceLabel || "uploaded-csv" });
+          orders = parsed.orders;
+          ingestion = parsed.ingestion;
+        } catch (error) {
+          throw new OpsIntelError("INVALID_CSV", String(error?.message || "Invalid order CSV."), 400);
+        }
+      }
       let result;
-      try { result = reviewOrderExceptions(body); }
+      try { result = reviewOrderExceptions({ orders, asOf: body.asOf, staleTrackingHours: body.staleTrackingHours }); }
       catch (error) { throw new OpsIntelError("INVALID_INPUT", String(error?.message || "Invalid order review input."), 400); }
       let review_record = null;
       let saved_cases = 0;
@@ -162,6 +176,7 @@ export async function handleOpsIntelRequest(request, deps = {}) {
       return jsonResponse({
         ok: true,
         result,
+        ingestion,
         review_record,
         saved_cases,
         operational_boundary: "Read-only review of supplied order records. No live commerce system was queried and no external action was executed."
