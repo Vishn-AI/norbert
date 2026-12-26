@@ -54,6 +54,17 @@ class DurableStore {
   async getOrderExceptionCase(id){
     return (await this.read()).orderExceptionCases.find(item=>item.case_id===id)||null;
   }
+  async updateOrderExceptionCase(id,expectedVersion,updatedCase){
+    return this.transaction(state=>{
+      state.orderExceptionCases??=[];
+      const index=state.orderExceptionCases.findIndex(item=>item.case_id===id);
+      if(index<0)return {notFound:true};
+      const current=state.orderExceptionCases[index];
+      if(current.version!==expectedVersion)return {conflict:true,currentVersion:current.version};
+      state.orderExceptionCases[index]=updatedCase;
+      return {case:updatedCase};
+    });
+  }
 }
 
 export class SeshaState {
