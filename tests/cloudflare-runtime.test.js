@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { SeshaState, shouldScheduleFollowup } from "../worker.js";
+import worker, { SeshaState } from "../worker.js";
+import { shouldScheduleFollowup } from "../src/core/follow-up-policy.js";
 
 function fakeStorage() {
   const values = new Map();
