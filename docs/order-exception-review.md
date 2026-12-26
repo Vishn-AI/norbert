@@ -48,14 +48,14 @@ Cancelled and refunded orders are excluded from fulfilment checks. Findings are 
 
 Each exception retains the order ID, relevant field/value pairs, source type and observation timestamp. The review is a consistency check against the supplied snapshot. It is not independent verification of the merchant's system, the carrier's tracking network or source completeness.
 
-No external action is available. The workflow does not send messages, issue refunds, cancel orders, alter fulfilment, or write to a commerce platform. Every finding's next step instructs an operator to confirm the case in the authoritative system.
+No external action is available. The workflow does not send messages, issue refunds, cancel orders, alter fulfilment, or write to a commerce platform. Operator status changes update only the internal case record. Every finding's next step instructs an operator to confirm the case in the authoritative system.
 
 ## API
 
 - `GET /api/order-exceptions/capabilities`
 - `POST /api/order-exceptions/review` accepts either `{ "orders": [...] }` or `{ "csv": "...", "sourceLabel": "..." }`.
 
-The browser workbench is `/order-exceptions.html`. The Cloudflare Worker stores review and case records in a browser-session-scoped Durable Object. The session cookie is an anonymous workspace identifier, not proof of user identity or organisation membership. Authenticated tenant identity, scoped authorisation, optional live connectors, approval records and independent post-action verification remain separate production release gates.
+The browser workbench is `/order-exceptions.html`. The Cloudflare Worker stores review and case records in a browser-session-scoped Durable Object. Operators can record `open`, `investigating`, `resolved`, or `dismissed` status with a required note. Each update creates a bounded audit event and uses optimistic version checks to prevent stale writes. `resolved` means an operator recorded a resolution; it is not independent verification. The session cookie is an anonymous workspace identifier, not proof of user identity or organisation membership. Authenticated tenant identity, scoped authorisation, optional live connectors, approval records and independent post-action verification remain separate production release gates.
 
 ## Verification
 
