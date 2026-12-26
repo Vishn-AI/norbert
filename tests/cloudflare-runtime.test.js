@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { SeshaState } from "../worker.js";
+import worker, { SeshaState, shouldScheduleFollowup } from "../worker.js";
 
 function fakeStorage() {
   const values = new Map();
@@ -230,4 +230,26 @@ test("Worker permits same-origin browser mutations", async () => {
   }), { ...env, STATE: namespace });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("runtime follow-up is limited to actionable intake and failed internal operations", () => {
+  assert.equal(shouldScheduleFollowup([
+    { status: "active", currentState: { stage: "intake" }, operations: [] }
+  ]), true);
+  assert.equal(shouldScheduleFollowup([
+    { status: "blocked", currentState: { stage: "blocked" }, operations: [
+      { state: "failed" }, { state: "failed" }
+    ] }
+  ]), true);
+  assert.equal(shouldScheduleFollowup([
+    { status: "blocked", currentState: { stage: "blocked" }, operations: [
+      { state: "failed" }, { state: "failed" }, { state: "failed" }
+    ] }
+  ]), false);
+  assert.equal(shouldScheduleFollowup([
+    { status: "awaiting_approval", currentState: { stage: "proposal_prepared" }, operations: [] },
+    { status: "completed", currentState: { stage: "complete" }, operations: [] },
+    { status: "blocked", currentState: { stage: "proposal_prepared" }, operations: [] }
+  ]), false);
+  assert.equal(shouldScheduleFollowup(null), false);
 });
