@@ -140,6 +140,7 @@ export function reviewOrderExceptions(input = {}) {
       evidence: duplicates.map((item) => ({
         source_type: "merchant_supplied_order_export",
         source_record_id: orderId,
+        source_reference: item.source_reference || null,
         field: "order_id",
         value: item.order_id,
         observed_at: asOf
