@@ -67,17 +67,50 @@ class DurableStore {
   }
 }
 
+export function shouldScheduleFollowup(responsibilities) {
+  if (!Array.isArray(responsibilities)) return false;
+  return responsibilities.some(item => {
+    if (!item || ["completed", "failed", "cancelled", "awaiting_approval"].includes(item.status)) return false;
+    if (item.status === "active" && item.currentState?.stage === "intake") return true;
+    const operations = Array.isArray(item.operations) ? item.operations : [];
+    const failures = operations.filter(operation => operation.state === "failed").length;
+    const lastOperation = operations.at(-1);
+    return item.status === "blocked" &&
+      item.currentState?.stage === "blocked" &&
+      lastOperation?.state === "failed" &&
+      failures < 3;
+  });
+}
+
 export class SeshaState {
-  constructor(ctx,env){this.ctx=ctx;this.env=env;this.store=new DurableStore(ctx.storage);this.ready=this.store.init();}
+  constructor(ctx,env){
+    this.ctx=ctx;this.env=env;this.store=new DurableStore(ctx.storage);
+    this.ready=this.store.init().then(async()=>{
+      const items=await this.store.listResponsibilities();
+      const alarm=await this.ctx.storage.getAlarm();
+      if(shouldScheduleFollowup(items)&&alarm===null)await this.ctx.storage.setAlarm(Date.now()+1000);
+    });
+  }
   async alarm(){
     await this.ready;
     try {
       await reviewResponsibilities(this.store,{execute:true,workspaceId:"sesha-anonymous-workspace"});
       await this.ctx.storage.delete("lastRuntimeError");
+      await this.ctx.storage.put("runtimeFailureCount",0);
     } catch(error) {
+      const failures=(await this.ctx.storage.get("runtimeFailureCount")||0)+1;
+      await this.ctx.storage.put("runtimeFailureCount",failures);
       await this.ctx.storage.put("lastRuntimeError",String(error.message||error).slice(0,500));
     }
-    await this.ctx.storage.put("lastRuntimeCycleAt",new Date().toISOString());
+    const cycleAt=new Date().toISOString();
+    await this.ctx.storage.put("lastRuntimeCycleAt",cycleAt);
+    const items=await this.store.listResponsibilities();
+    const failures=await this.ctx.storage.get("runtimeFailureCount")||0;
+    if(shouldScheduleFollowup(items)&&failures<3){
+      await this.ctx.storage.setAlarm(Date.now()+24*60*60*1000);
+    }else{
+      await this.ctx.storage.deleteAlarm();
+    }
   }
   async fetch(request){
     await this.ready;
@@ -87,7 +120,20 @@ export class SeshaState {
     const readBody=async()=>{const raw=await request.text();if(raw.length>1024*1024)throw Object.assign(new Error("Request exceeds 1 MB."),{statusCode:413});return raw?JSON.parse(raw):{};};
     try{
       if(method==="GET"&&path==="/api/health")return json({ok:true,service:"sesha",persistence:"durable-object-sqlite",mode:"vishn_independent_intelligence",modelFree:true,intelligenceEngine:"vishn-independent-intelligence",emailDeliveryConfigured:Boolean(this.env.SESHA_EMAIL_API_KEY&&this.env.SESHA_EMAIL_FROM)});
-      if(method==="GET"&&path==="/api/runtime/status")return json({running:true,mode:"event_driven_vishn_intelligence",intervalSeconds:null,lastCycleAt:await this.ctx.storage.get("lastRuntimeCycleAt")||null,lastError:await this.ctx.storage.get("lastRuntimeError")||null,externalActionsRequireApproval:true,scheduledWork:"Triggered by a new responsibility or an explicit operator action. No idle alarm loop."});
+      if(method==="GET"&&path==="/api/runtime/status"){
+        const nextAlarm=await this.ctx.storage.getAlarm();
+        return json({
+          running:true,
+          mode:"event_driven_vishn_intelligence",
+          intervalSeconds:null,
+          lastCycleAt:await this.ctx.storage.get("lastRuntimeCycleAt")||null,
+          nextCycleAt:nextAlarm?new Date(nextAlarm).toISOString():null,
+          lastError:await this.ctx.storage.get("lastRuntimeError")||null,
+          retryLimit:3,
+          externalActionsRequireApproval:true,
+          scheduledWork:"New responsibilities trigger an immediate review. Actionable intake and failed internal operations receive bounded daily follow-up; idle workspaces have no recurring alarm."
+        });
+      }
       if(method==="POST"&&path==="/api/intelligence/respond"){const input=await readBody();const reply=await respondInWorkspace(this.store,input.message);return json({reply});}
       if(method==="POST"&&path==="/api/intelligence/review"){const review=await reviewResponsibilities(this.store,{execute:true,workspaceId:"sesha-anonymous-workspace"});return json({review});}
       if(method==="GET"&&path==="/api/responsibilities")return json({responsibilities:await this.store.listResponsibilities()});
